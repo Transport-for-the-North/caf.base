@@ -580,7 +580,12 @@ class ZoningSystem:
                     f"so that will be used. {np.sum(missing_rep)} missing for name, and "
                     f"{np.sum(missing_id)} missing for id."
                 )
-                translation[zone_system.column_name].replace(to_replace=replacer, inplace=True)
+                # Assign back to the column: a chained, in-place replace warns
+                # in pandas 2.2 and silently does nothing under pandas 3
+                # copy-on-write, see #67
+                translation[zone_system.column_name] = translation[
+                    zone_system.column_name
+                ].replace(to_replace=replacer)
         else:
             translation[zone_system.column_name] = translation[
                 zone_system.column_name

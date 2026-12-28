@@ -4,6 +4,7 @@
 # Built-Ins
 import dataclasses
 import string
+import warnings
 from pathlib import Path
 
 # Third Party
@@ -407,6 +408,43 @@ class TestZoning:
 
         with pytest.raises(TranslationError, match="required columns missing"):
             min_zoning.validate_translation_data(min_zoning_2, bad)
+
+    def test_validate_translation_names_better_match(
+        self, min_zoning: ZoningSystem, min_zoning_2: ZoningSystem
+    ) -> None:
+        """Zone names in translation data are swapped for IDs when they match better.
+
+        Regression test for #67. The names used to be swapped in with a
+        chained, in-place replace, which warns in pandas 2.2 and silently
+        does nothing with pandas 3 copy-on-write, leaving no valid rows.
+        """
+        translation = pd.DataFrame(
+            {
+                min_zoning.column_name: [1, 2, 3],
+                # Names instead of IDs: 'x', 'y' and 'z' are found, none of
+                # the IDs 1-4 are, so the names are the better match
+                min_zoning_2.column_name: ["x", "y", "z"],
+                min_zoning.translation_column_name(min_zoning_2): [1, 1, 1],
+            }
+        )
+        chained_warnings = [FutureWarning]
+        if hasattr(pd.errors, "ChainedAssignmentError"):
+            chained_warnings.append(pd.errors.ChainedAssignmentError)
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            validated = min_zoning.validate_translation_data(min_zoning_2, translation)
+
+        assert any(
+            "zone name matches the zone_translation better than id" in str(i.message)
+            for i in caught
+        ), "expected the name matching branch to be taken"
+        assert not [
+            i for i in caught if issubclass(i.category, tuple(chained_warnings))
+        ], "translation data was modified through chained assignment"
+        translated_ids = list(validated[min_zoning_2.column_name])
+        assert translated_ids == [2, 3, 4], "zone names not replaced with IDs"
+        assert len(validated) == 3, "valid translation rows were dropped"
 
     def test_translate_invalid_other_type(self, min_zoning: ZoningSystem) -> None:
         """Test translating with invalid target type raises ValueError."""
