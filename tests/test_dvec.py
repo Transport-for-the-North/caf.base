@@ -142,6 +142,28 @@ def fix_exp_trans(basic_dvec_1, min_zoning_2):
 
 # # # FUNCTIONS # # #
 class TestDvec:
+    @pytest.mark.parametrize(
+        "dropped, expect_warning",
+        [(0.0, False), (1e-10, False), (0.125, True), (-0.125, True)],
+    )
+    def test_cut_read_warning(self, basic_segmentation_2, dropped, expect_warning, recwarn):
+        """Only report a meaningful change in the total when cutting excluded rows."""
+        data = pd.DataFrame({"val": 1.0}, index=basic_segmentation_2.ind())
+        # This combination is excluded by the gender_3 and soc segmentation.
+        data.loc[(1, 1), "val"] = dropped
+
+        dvec = data_structures.DVector(
+            segmentation=basic_segmentation_2, import_data=data, cut_read=True
+        )
+
+        assert (1, 1) not in dvec.data.index
+        messages = [
+            str(w.message) for w in recwarn if "dropped on seg validation" in str(w.message)
+        ]
+        assert messages == (
+            [f"{dropped} dropped on seg validation."] if expect_warning else []
+        )
+
     def test_comp_zone(self, basic_dvec_1, test_trans, min_zoning_2, comp_zoned_dvec):
         test = basic_dvec_1.composite_zoning(min_zoning_2, test_trans)
         assert test == comp_zoned_dvec
