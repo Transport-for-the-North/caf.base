@@ -457,7 +457,9 @@ class DVector:
                 seg.ind(), axis="index", method=None
             ).sort_index()
             cut_sum = sorted_data.values.sum()
-            warnings.warn(f"{full_sum - cut_sum} dropped on seg validation.", stacklevel=2)
+            dropped = full_sum - cut_sum
+            if not math.isclose(dropped, 0.0, abs_tol=1e-8):
+                warnings.warn(f"{dropped} dropped on seg validation.", stacklevel=2)
 
         if self.zoning_system is None:
             if isinstance(sorted_data, pd.DataFrame):
