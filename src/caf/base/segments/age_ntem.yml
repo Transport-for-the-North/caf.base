@@ -4,6 +4,37 @@ values:
   1: aged 15 years and under
   2: aged 16 to 74 years
   3: aged 75 and over
+lookups:
+- other_name: age_9
+  exclusions:
+    1:
+    - 1
+    - 2
+    - 3
+    2:
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    3:
+    - 9
+- other_name: age_11
+  exclusions:
+    1:
+    - 1
+    - 2
+    - 3
+    2:
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    3:
+    - 10
+    - 11
 exclusions:
 - other_name: economic_status
   exclusions:

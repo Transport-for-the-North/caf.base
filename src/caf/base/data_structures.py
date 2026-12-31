@@ -461,7 +461,8 @@ class DVector:
 
         if self.zoning_system is None:
             if isinstance(sorted_data, pd.DataFrame):
-                sorted_data = sorted_data.squeeze()
+                # A single translated row still needs its segment index.
+                sorted_data = sorted_data.squeeze("columns")
             sorted_data.name = self.val_col
             return sorted_data, seg
 
@@ -1841,8 +1842,8 @@ class DVector:
         from_seg: str | Segment
             Segment in DVector to translate.
         to_seg: str | Segment
-            Segment to translate from_seg to. A lookup for these must be defined
-            in the seg_translations folder.
+            Segment to translate from_seg to. Define the lookup in either segment
+            definition or supply an explicit CSV in the seg_translations folder.
         reverse: bool = False
             Whether to do this translation in reverse; by default translations are
             defined as aggregations, running in reverse will not conserve totals.
@@ -1852,19 +1853,16 @@ class DVector:
         new_segmentation, lookup = self.segmentation.translate_segment(
             from_seg, to_seg, reverse=reverse, drop_from=drop_from
         )
+        data = self.data
+        frame = data.to_frame() if isinstance(data, pd.Series) else data
+        new_data = frame.join(lookup, on=lookup.index.name).reset_index()
+        if drop_from:
+            new_data.drop(columns=lookup.index.name, inplace=True)
         if reverse:
-            lookup = lookup.to_frame().set_index(from_seg, append=True).index
-            new_data = self.data.reindex(lookup, level=from_seg)
-            if drop_from:
-                new_data = new_data.droplevel(from_seg)
+            # The lookup index repeats for each detailed value. Keep each
+            # match in its original slice, without summing rates or filling NaNs.
+            new_data = new_data.set_index(new_segmentation.naming_order).sort_index()
         else:
-            try:
-                new_data = self.data.join(lookup).reset_index()
-            # data is series
-            except AttributeError:
-                new_data = self.data.to_frame().join(lookup).reset_index()
-            if drop_from:
-                new_data.drop(from_seg, axis=1, inplace=True)
             new_data = new_data.groupby(new_segmentation.naming_order).sum()
 
         return DVector(
@@ -2888,7 +2886,7 @@ class IpfTarget:
         translation methods.
     segment_translations: dict[str, str] | None = None
         A dict defining corresponding segments in seed for segments in target not
-        in seed. These will be used to find lookups in the seg_translations folder.
+        in seed. Lookups can be defined in segment definitions or in seg_translations.
         As with zoning, these must be strict aggregations from seed to target segment.
     zoning_system: ZoningSystem | None = None
         The zoning system of the target. This is only needed if the target is a series,

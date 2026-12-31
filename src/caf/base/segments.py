@@ -226,6 +226,39 @@ class Segment(BaseConfig):
 
         return values
 
+    @staticmethod
+    def _aggregation_lookup(detail: "Segment", target: "Segment") -> pd.Series:
+        """Read a translation table or derive a many-to-one mapping from a lookup."""
+        folder = Path(__file__).parent / "seg_translations"
+        path = folder / f"{detail.name}_to_{target.name}.csv"
+        try:
+            # Keep explicit tables (including those with factors) authoritative.
+            return pd.read_csv(path, index_col=0, usecols=[0, 1]).squeeze("columns")
+        except FileNotFoundError:
+            pairs = detail.lookup_indices(target.name)
+            if pairs is None:
+                pairs = target.lookup_indices(detail.name)
+                if pairs is None:
+                    raise
+                pairs = pairs.swaplevel()
+
+        # Lookups also describe compatible combinations. Only a complete,
+        # single-valued mapping can aggregate demand without losing or duplicating it.
+        pairs = pairs.set_names([detail.name, target.name])
+        source, groups = pairs.get_level_values(0), pairs.get_level_values(1)
+        lookup = pd.Series(groups, index=source).dropna()
+        lookup = lookup[lookup.index.isin(detail.values)]
+        if not lookup.index.is_unique:
+            raise ValueError(
+                f"Cannot translate {detail.name} to {target.name}: multiple targets "
+                "for a source value. Use reverse=True to expand an aggregation."
+            )
+        if len(lookup) != len(detail.values) or not lookup.isin(target.values.keys()).all():
+            raise ValueError(
+                f"Cannot translate {detail.name} to {target.name}: missing or unknown values."
+            )
+        return lookup.reindex(detail.int_values)
+
     def translate_segment(
         self, new_seg: "str | Segment | SegmentsSuper", reverse: bool = False
     ) -> tuple["Segment", pd.Series]:
@@ -237,7 +270,8 @@ class Segment(BaseConfig):
         new_seg: Segment | SegmentsSuper
             The segment to translate to
         reverse: bool = False
-            Whether to return reverse names when finding the lookup
+            Expand a many-to-one translation in the opposite direction. This
+            repeats values and is only appropriate for intensive quantities.
 
         Returns
         -------
@@ -246,7 +280,6 @@ class Segment(BaseConfig):
         lookup: pd.Series
             A lookup describing how to convert from self to new_seg
         """
-        lookup_dir = Path(__file__).parent / "seg_translations"
         if not isinstance(new_seg, (str, Segment, SegmentsSuper)):
             raise TypeError(
                 "translate_method expects either an instance of the Segment "
@@ -260,16 +293,17 @@ class Segment(BaseConfig):
         if not isinstance(new_seg, Segment):
             raise TypeError(f"invalid type for new_seg: {type(new_seg)}")
 
-        new_name = new_seg.name
-        name_1 = self.name
-        name_2 = new_name
         if reverse:
-            name_1, name_2 = name_2, name_1
-        lookup = pd.read_csv(
-            lookup_dir / f"{name_1}_to_{name_2}.csv", index_col=0, usecols=[0, 1]
-        ).squeeze()
-        if reverse:
-            lookup = lookup.reset_index().set_index(name_2).squeeze()
+            # Validate against the complete grouping before selecting the
+            # requested groups. A subset still carries the full YAML lookup.
+            group = self
+            if self.name in SegmentsSuper.values():
+                group = SegmentsSuper(self.name).get_segment()
+            forward = self._aggregation_lookup(new_seg, group)
+            forward = forward[forward.isin(self.int_values)]
+            lookup = pd.Series(forward.index, index=pd.Index(forward))
+        else:
+            lookup = self._aggregation_lookup(self, new_seg)
         return new_seg, lookup
 
     def translate_exclusion(self, new_seg: str):
