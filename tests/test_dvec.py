@@ -142,6 +142,13 @@ def fix_exp_trans(basic_dvec_1, min_zoning_2):
 
 # # # FUNCTIONS # # #
 class TestDvec:
+    def test_shape(self, basic_dvec_1, comp_zoned_dvec):
+        assert basic_dvec_1.shape == (24, 5)
+        assert comp_zoned_dvec.shape == comp_zoned_dvec.data.shape
+
+    def test_shape_without_zoning(self, no_zone_dvec_2):
+        assert no_zone_dvec_2.shape == (9, 1)
+
     def test_comp_zone(self, basic_dvec_1, test_trans, min_zoning_2, comp_zoned_dvec):
         test = basic_dvec_1.composite_zoning(min_zoning_2, test_trans)
         assert test == comp_zoned_dvec
