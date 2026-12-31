@@ -371,6 +371,13 @@ class DVector:
         self._data, _ = self._dataframe_to_dvec(value)
 
     @property
+    def shape(self) -> tuple[int, int]:
+        """Return the number of rows and columns, counting a Series as one column."""
+        if isinstance(self._data, pd.Series):
+            return len(self._data), 1
+        return self._data.shape
+
+    @property
     def time_format(self):
         """Get _time_format."""
         if self._time_format is None:
